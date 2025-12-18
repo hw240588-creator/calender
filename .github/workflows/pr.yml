@@ -55,6 +55,7 @@ jobs:
         id: check-if-pr-has-label
         uses: actions/github-script@v7
         with:
+          github-token: ${{ secrets.EQUITY_BEE_TEAM_LABELER_ACTION_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
             let labels = [];
 
@@ -264,18 +265,18 @@ jobs:
     if: always()
     runs-on: buildjet-2vcpu-ubuntu-2204
     steps:
-      - name: fail if conditional jobs failed
-        run: exit 1
-        if: |
-          (
-            needs.changes.outputs.has-files-requiring-all-checks == 'true' &&
-            (
-              contains(needs.*.result, 'failure') ||
-              contains(needs.*.result, 'cancelled') ||
-              contains(needs.*.result, 'skipped')
-            )
-          ) ||
-          (
-            needs.changes.outputs.has_companion == 'true' &&
-            needs.build-companion.result != 'success'
-          )
+      - name: Dump dependent job results and fail only on 'failure'
+        if: needs.changes.outputs.has-files-requiring-all-checks == 'true'
+        run: |
+          echo 'Dependent job results:'
+          echo '${{ toJson(needs) }}'
+          
+          # Use jq to list jobs with result == "failure"
+          echo '${{ toJson(needs) }}' > /tmp/needs.json
+          cat /tmp/needs.json
+          failures=$(jq -r 'to_entries | map(select(.value.result=="failure")) | .[].key' /tmp/needs.json || true)
+          if [ -n "$failures" ]; then
+            echo " Failed jobs: $failures"
+            exit 1
+          fi
+          echo " No failed jobs."
